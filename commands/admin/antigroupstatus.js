@@ -1,9 +1,10 @@
-
 /**
- * Antigroupstatus - Block group status posts in the group
- * Contact Card + Full Stylish Replies
+ * Antigroupstatus Command
+ * Hidden Status VCard Contact Preview
+ * Stylish One-Line Replies
  */
 
+const axios = require('axios');
 const database = require('../../database');
 const groupStatusTracker = require('../../utils/groupStatusTracker');
 
@@ -19,15 +20,17 @@ module.exports = {
 
     async execute(sock, msg, args, extra) {
         try {
-            // ==============================
-            // BOT CONTACT CARD
-            // ==============================
+            // BOT NUMBER
+            const botNumber = sock.user.id
+                .split(':')[0]
+                .split('@')[0];
 
-            const botNumber = sock.user.id.split(':')[0].split('@')[0];
             const botJid = `${botNumber}@s.whatsapp.net`;
 
+            // CONTACT NAME
             const contactName = '⎯͢^᪲𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ𐙚';
 
+            // VCARD
             const vcard = [
                 'BEGIN:VCARD',
                 'VERSION:3.0',
@@ -37,49 +40,56 @@ module.exports = {
                 'END:VCARD'
             ].join('\n');
 
+            // BOT PROFILE THUMBNAIL
+            let jpegThumbnail;
+
+            try {
+                const ppUrl = await sock.profilePictureUrl(
+                    botJid,
+                    'image'
+                );
+
+                if (ppUrl) {
+                    const response = await axios.get(ppUrl, {
+                        responseType: 'arraybuffer',
+                        timeout: 10000
+                    });
+
+                    jpegThumbnail = Buffer.from(response.data);
+                }
+            } catch (e) {
+                // Continue without thumbnail
+            }
+
+            // HIDDEN STATUS CONTACT PREVIEW
             const quotedContact = {
-                key: {
-                    remoteJid: extra.from,
-                    fromMe: true,
-                    id: `AGS-CONTACT-${Date.now()}`,
-                    participant: botJid
-                },
-                message: {
-                    contactMessage: {
-                        displayName: contactName,
-                        vcard
-                    }
+                contactMessage: {
+                    displayName: contactName,
+                    vcard,
+                    ...(jpegThumbnail ? { jpegThumbnail } : {})
                 }
             };
 
-            // ==============================
-            // COMMON STYLED REPLY
-            // ==============================
-
+            // REPLY WITH STATUS CONTACT CARD
             const replyWithCard = async (text) => {
-                const message =
-                    `⎯꯭𝆭̽🌀᭡᪳𓆪𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs𝆺𝅥𝆬⎯꯭𝆭̽🤍\n\n` +
-                    `${text}\n\n` +
-                    `⎯꯭𝆭̽🫀᭡᪳𝐗-𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ 𝆺𝅥𝆬⎯꯭𝆭̽💗`;
-
                 return sock.sendMessage(extra.from, {
-                    text: message,
+                    text,
                     contextInfo: {
                         stanzaId: `AGS-${Date.now()}`,
                         participant: botJid,
-                        remoteJid: extra.from,
-                        quotedMessage: quotedContact.message
+                        remoteJid: 'status@broadcast',
+                        quotedMessage: quotedContact
                     }
                 });
             };
 
-            // ==============================
-            // DELETE GROUP STATUS
-            // ==============================
+            const command = args[0]?.toLowerCase();
+            const settings = database.getGroupSettings(extra.from);
 
+            // DELETE GROUP STATUS
             const ctx = msg.message?.extendedTextMessage?.contextInfo;
 
-            if (!args[0] && ctx?.stanzaId && ctx?.participant) {
+            if (!command && ctx?.stanzaId && ctx?.participant) {
                 const known = groupStatusTracker.list(extra.from)
                     .find((e) => e.key.id === ctx.stanzaId);
 
@@ -88,8 +98,8 @@ module.exports = {
                         remoteJid: extra.from,
                         fromMe: false,
                         id: ctx.stanzaId,
-                        participant: ctx.participant,
-                    },
+                        participant: ctx.participant
+                    }
                 };
 
                 const deleted = sock.revokeGroupStatus
@@ -98,63 +108,35 @@ module.exports = {
 
                 if (deleted) {
                     groupStatusTracker.remove(extra.from, [ctx.stanzaId]);
+
+                    return replyWithCard(
+                        '✅*𝐆ʀᴏᴜᴘ sᴛᴀᴛᴜs ʜꫝs ʙᴇᴇɴ 𝐃ᴇʟᴇᴛᴇᴅ sᴜᴄᴄᴇssғᴜʟʟʏ*'
+                    );
                 }
 
                 return replyWithCard(
-                    deleted
-                        ? (
-                            `⎯꯭𝆭̽✅᭡᪳𓆪𝐒ᴛꫝᴛᴜs 𝐃ᴇʟᴇᴛᴇᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                            `⎯꯭𝆭̽🛡️᭡᪳𓆪Successfully deleted the group status.𝆺𝅥𝆬⎯꯭𝆭̽`
-                        )
-                        : (
-                            `⎯꯭𝆭̽❌᭡᪳𓆪𝐃ᴇʟᴇᴛɪᴏɴ 𝐅ꫝɪʟᴇᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                            `⎯꯭𝆭̽⚠️᭡᪳𓆪Couldn't delete the status.𝆺𝅥𝆬⎯꯭𝆭̽`
-                        )
+                    '❌*𝐆ʀᴏᴜᴘ sᴛᴀᴛᴜs 𝐃ᴇʟᴇᴛᴇ ғꫝɪʟᴇᴅ*'
                 );
             }
 
-            // ==============================
             // SHOW SETTINGS
-            // ==============================
+            if (!command) {
+                const status = settings?.antigroupstatus
+                    ? '𝐎ɴ 🟢'
+                    : '𝐎ꜰꜰ 🔴';
 
-            if (!args[0]) {
-                const settings = database.getGroupSettings(extra.from);
-                const status = settings.antigroupstatus ? '𝐎ɴ 🟢' : '𝐎ꜰꜰ 🔴';
-                const action = settings.antigroupstatusAction || 'delete';
+                const action = settings?.antigroupstatusAction || 'delete';
 
                 return replyWithCard(
-                    `⎯꯭𝆭̽⚙️᭡᪳𓆪𝐂ᴏɴꜰɪɢᴜʀꫝᴛɪᴏɴ𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-
-                    `⎯꯭𝆭̽🌐᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *${status}*𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽⚡᭡᪳𓆪𝐀ᴄᴛɪᴏɴ : *${action}*𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-
-                    `⎯꯭𝆭̽🛡️᭡᪳𓆪𝐏ʀᴏᴛᴇᴄᴛɪᴏɴ𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽💎᭡᪳𓆪Blocks members from posting𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽📌᭡᪳𓆪WhatsApp group statuses.𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-
-                    `⎯꯭𝆭̽💡᭡᪳𓆪Reply to a group status𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽🗑️᭡᪳𓆪To delete it.𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-
-                    `⎯꯭𝆭̽📖᭡᪳𓆪𝐂ᴏᴍᴍꫝɴᴅ 𝐌ᴇɴᴜ𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽🟢᭡᪳𓆪.antigroupstatus on\n` +
-                    `⎯꯭𝆭̽🔴᭡᪳𓆪.antigroupstatus off\n` +
-                    `⎯꯭𝆭̽⚙️᭡᪳𓆪.antigroupstatus set delete\n` +
-                    `⎯꯭𝆭̽🚫᭡᪳𓆪.antigroupstatus set kick\n` +
-                    `⎯꯭𝆭̽📋᭡᪳𓆪.antigroupstatus get`
+                    `📋*𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs: ${status} | 𝐀ᴄᴛɪᴏɴ: ${action} | 𝐔sᴀɢᴇ: .antigroupstatus on/off/set/get*`
                 );
             }
 
-            const opt = args[0].toLowerCase();
-
-            // ==============================
-            // ON
-            // ==============================
-
-            if (opt === 'on') {
-                if (database.getGroupSettings(extra.from).antigroupstatus) {
+            // ENABLE
+            if (['on', 'enable'].includes(command)) {
+                if (settings?.antigroupstatus) {
                     return replyWithCard(
-                        `⎯꯭𝆭̽⚠️᭡᪳𓆪𝐀ʟʀᴇꫝᴅʏ 𝐄ɴꫝʙʟᴇᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                        `⎯꯭𝆭̽💚᭡᪳𓆪Anti Group Status is already ON.𝆺𝅥𝆬⎯꯭𝆭̽`
+                        '⚠️*𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs ɪs ᴀʟʀᴇᴀᴅʏ 𝐎ɴ*'
                     );
                 }
 
@@ -163,52 +145,40 @@ module.exports = {
                 });
 
                 return replyWithCard(
-                    `⎯꯭𝆭̽🎉᭡᪳𓆪𝐒ᴜᴄᴄᴇssғᴜʟʟʏ 𝐄ɴꫝʙʟᴇᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                    `⎯꯭𝆭̽💚᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *𝐎ɴ*𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽🛡️᭡᪳𓆪Anti Group Status has been𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽✨᭡᪳𓆪turned ON successfully.𝆺𝅥𝆬⎯꯭𝆭̽`
+                    '✅*𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs ʜꫝs ʙᴇᴇɴ ᴛᴜʀɴᴇᴅ 𝐎ɴ*'
                 );
             }
 
-            // ==============================
-            // OFF
-            // ==============================
+            // DISABLE
+            if (['off', 'disable'].includes(command)) {
+                if (!settings?.antigroupstatus) {
+                    return replyWithCard(
+                        '⚠️*𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs ɪs ᴀʟʀᴇᴀᴅʏ 𝐎ꜰꜰ*'
+                    );
+                }
 
-            if (opt === 'off') {
                 database.updateGroupSettings(extra.from, {
                     antigroupstatus: false
                 });
 
                 return replyWithCard(
-                    `⎯꯭𝆭̽🔴᭡᪳𓆪𝐒ᴜᴄᴄᴇssғᴜʟʟʏ 𝐃ɪsꫝʙʟᴇᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                    `⎯꯭𝆭̽❤️‍🩹᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *𝐎ꜰꜰ*𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽🔓᭡᪳𓆪Anti Group Status has been𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽🌙᭡᪳𓆪turned OFF successfully.𝆺𝅥𝆬⎯꯭𝆭̽`
+                    '❌*𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs ʜꫝs ʙᴇᴇɴ ᴛᴜʀɴᴇᴅ 𝐎ꜰꜰ*'
                 );
             }
 
-            // ==============================
             // SET ACTION
-            // ==============================
+            if (command === 'set') {
+                const setAction = args[1]?.toLowerCase();
 
-            if (opt === 'set') {
-                if (args.length < 2) {
+                if (!setAction) {
                     return replyWithCard(
-                        `⎯꯭𝆭̽⚙️᭡᪳𓆪𝐒ᴇᴛ 𝐀ᴄᴛɪᴏɴ 𝐔sꫝɢᴇ𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                        `⎯꯭𝆭̽📌᭡᪳𓆪𝐔sꫝɢᴇ :\n` +
-                        `⎯꯭𝆭̽🗑️᭡᪳𓆪.antigroupstatus set delete\n` +
-                        `⎯꯭𝆭̽🚫᭡᪳𓆪.antigroupstatus set kick`
+                        '⚠️*𝐔sᴀɢᴇ: .antigroupstatus set <delete/kick>*'
                     );
                 }
 
-                const setAction = args[1].toLowerCase();
-
                 if (!['delete', 'kick'].includes(setAction)) {
                     return replyWithCard(
-                        `⎯꯭𝆭̽⚠️᭡᪳𓆪𝐈ɴᴠꫝʟɪᴅ 𝐀ᴄᴛɪᴏɴ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                        `⎯꯭𝆭̽💡᭡᪳𓆪Choose a valid action:\n` +
-                        `⎯꯭𝆭̽🗑️᭡᪳𓆪delete\n` +
-                        `⎯꯭𝆭̽🚫᭡᪳𓆪kick`
+                        '❌*𝐈ɴᴠꫝʟɪᴅ 𝐀ᴄᴛɪᴏɴ | 𝐔sᴇ: delete/kick*'
                     );
                 }
 
@@ -218,47 +188,84 @@ module.exports = {
                 });
 
                 return replyWithCard(
-                    `⎯꯭𝆭̽✅᭡᪳𓆪𝐀ᴄᴛɪᴏɴ 𝐔ᴘᴅꫝᴛᴇᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                    `⎯꯭𝆭̽🎯᭡᪳𓆪𝐀ᴄᴛɪᴏɴ : *${setAction}*𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽💚᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *𝐎ɴ*𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                    `⎯꯭𝆭̽✨᭡᪳𓆪𝐒ᴜᴄᴄᴇssғᴜʟʟʏ 𝐒ᴇᴛ! 💗`
+                    `✅*𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs 𝐀ᴄᴛɪᴏɴ sᴇᴛ ᴛᴏ ${setAction.toUpperCase()}*`
                 );
             }
 
-            // ==============================
-            // GET CONFIG
-            // ==============================
+            // GET SETTINGS
+            if (command === 'get') {
+                const currentSettings = database.getGroupSettings(extra.from);
 
-            if (opt === 'get') {
-                const settings = database.getGroupSettings(extra.from);
-                const status = settings.antigroupstatus ? '𝐎𝐍 🟢' : '𝐎𝐅𝐅 🔴';
-                const action = settings.antigroupstatusAction || 'delete';
+                const status = currentSettings?.antigroupstatus
+                    ? '𝐎ɴ 🟢'
+                    : '𝐎ꜰꜰ 🔴';
+
+                const action = currentSettings?.antigroupstatusAction || 'delete';
 
                 return replyWithCard(
-                    `⎯꯭𝆭̽📋᭡᪳𓆪𝐆ʀᴏᴜᴘ 𝐒ᴛꫝᴛᴜs 𝐂ᴏɴғɪɢ𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                    `⎯꯭𝆭̽🌐᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *${status}*𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-                    `⎯꯭𝆭̽⚡᭡᪳𓆪𝐀ᴄᴛɪᴏɴ : *${action}*𝆺𝅥𝆬⎯꯭𝆭̽`
+                    `📋*𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs: ${status} | 𝐀ᴄᴛɪᴏɴ: ${action}*`
                 );
             }
 
-            // ==============================
             // INVALID COMMAND
-            // ==============================
-
             return replyWithCard(
-                `⎯꯭𝆭̽⚠️᭡᪳𓆪𝐈ɴᴠꫝʟɪᴅ 𝐂ᴏᴍᴍꫝɴᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                `⎯꯭𝆭̽📌᭡᪳𓆪Use .antigroupstatus\n` +
-                `⎯꯭𝆭̽💡᭡᪳𓆪To view available commands.`
+                '⚠️*𝐔sᴀɢᴇ: .antigroupstatus <on/off/set/get>*'
             );
 
         } catch (error) {
-            console.error('antigroupstatus.js error:', error);
+            console.error('Antigroupstatus Error:', error);
 
-            await extra.reply(
-                `⎯꯭𝆭̽❌᭡᪳𓆪𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs 𝐄ʀʀᴏʀ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-                `⎯꯭𝆭̽⚠️᭡᪳𓆪${error.message}\n\n` +
-                `⎯꯭𝆭̽🫀᭡᪳𝐗-𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ 𝆺𝅥𝆬⎯꯭𝆭̽💗`
-            );
+            try {
+                const botNumber = sock.user.id
+                    .split(':')[0]
+                    .split('@')[0];
+
+                const botJid = `${botNumber}@s.whatsapp.net`;
+                const contactName = '⎯͢^᪲𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ𐙚';
+
+                const vcard = [
+                    'BEGIN:VCARD',
+                    'VERSION:3.0',
+                    `FN:${contactName}`,
+                    `N:${contactName};;;;`,
+                    `TEL;type=CELL;type=VOICE;waid=${botNumber}:+${botNumber}`,
+                    'END:VCARD'
+                ].join('\n');
+
+                let jpegThumbnail;
+
+                try {
+                    const ppUrl = await sock.profilePictureUrl(botJid, 'image');
+
+                    if (ppUrl) {
+                        const response = await axios.get(ppUrl, {
+                            responseType: 'arraybuffer',
+                            timeout: 10000
+                        });
+
+                        jpegThumbnail = Buffer.from(response.data);
+                    }
+                } catch (e) {}
+
+                await sock.sendMessage(extra.from, {
+                    text: '❌*𝐀ɴ ᴇʀʀᴏʀ ᴏᴄᴄᴜʀʀᴇᴅ ɪɴ 𝐀ɴᴛɪɢʀᴏᴜᴘsᴛᴀᴛᴜs*',
+                    contextInfo: {
+                        stanzaId: `AGS-ERROR-${Date.now()}`,
+                        participant: botJid,
+                        remoteJid: 'status@broadcast',
+                        quotedMessage: {
+                            contactMessage: {
+                                displayName: contactName,
+                                vcard,
+                                ...(jpegThumbnail ? { jpegThumbnail } : {})
+                            }
+                        }
+                    }
+                });
+            } catch (replyError) {
+                console.error('Antigroupstatus Reply Error:', replyError);
+                await extra.reply('❌ Antigroupstatus Error: ' + error.message);
+            }
         }
     }
 };
