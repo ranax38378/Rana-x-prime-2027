@@ -1,9 +1,11 @@
-
 /**
  * Anti-Group Mention Command
- * Toggle antigroupmention protection with delete/kick options
+ * Hidden VCard Contact Preview
+ * Bot Profile Thumbnail
+ * Stylish Replies + Status Contact Card
  */
 
+const axios = require('axios');
 const database = require('../../database');
 
 module.exports = {
@@ -17,10 +19,12 @@ module.exports = {
   botAdminNeeded: true,
 
   async execute(sock, msg, args, extra) {
-    try {
-      // ==============================
-      // BOT CONTACT CARD
-      // ==============================
+
+    // ==============================
+    // CONTACT CARD REPLY
+    // ==============================
+
+    const replyWithCard = async (text) => {
 
       const botNumber = sock.user.id
         .split(':')[0]
@@ -31,6 +35,7 @@ module.exports = {
       const contactName =
         '⎯͢^᪲𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ𐙚';
 
+      // VCard
       const vcard = [
         'BEGIN:VCARD',
         'VERSION:3.0',
@@ -40,132 +45,109 @@ module.exports = {
         'END:VCARD'
       ].join('\n');
 
-      // ==============================
-      // CONTACT PREVIEW
-      // ==============================
+      // Bot Profile Thumbnail
+      let jpegThumbnail;
 
+      try {
+        const ppUrl = await sock.profilePictureUrl(
+          botJid,
+          'image'
+        );
+
+        if (ppUrl) {
+          const response = await axios.get(ppUrl, {
+            responseType: 'arraybuffer',
+            timeout: 10000
+          });
+
+          jpegThumbnail = Buffer.from(response.data);
+        }
+      } catch (e) {
+        // Continue without thumbnail
+      }
+
+      // Hidden Contact Preview
       const quotedContact = {
-        key: {
-          remoteJid: extra.from,
-          fromMe: true,
-          id: `AGM-CONTACT-${Date.now()}`,
-          participant: botJid
-        },
-        message: {
-          contactMessage: {
-            displayName: contactName,
-            vcard: vcard
-          }
+        contactMessage: {
+          displayName: contactName,
+          vcard,
+          ...(jpegThumbnail ? {
+            jpegThumbnail
+          } : {})
         }
       };
 
-      // ==============================
-      // STYLED REPLY
-      // ==============================
-
-      const replyWithCard = async (text) => {
-        const message =
-          `⎯꯭𝆭̽🌀᭡᪳𓆪𝐀ɴᴛɪɢʀᴏᴜᴘᴍᴇɴᴛɪᴏɴ𝆺𝅥𝆬⎯꯭𝆭̽🤍\n\n` +
+      return sock.sendMessage(extra.from, {
+        text:
+          `*—͞ꪜ𝐀ɴᴛɪɢʀᴏᴜᴘᴍᴇɴᴛɪᴏɴ🛡️ 𝐒ʏsᴛᴇᴍ✿*\n` +
           `${text}\n\n` +
-          `⎯꯭𝆭̽🫀᭡᪳𝐗-𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ 𝆺𝅥𝆬⎯꯭𝆭̽💗`;
+          `*—͞ꪜ𝐗-𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ💗✿*`,
 
-        return await sock.sendMessage(
-          extra.from,
-          {
-            text: message,
-            contextInfo: {
-              stanzaId: `AGM-${Date.now()}`,
-              participant: botJid,
-              remoteJid: extra.from,
-              quotedMessage: quotedContact.message
-            }
-          }
-        );
-      };
+        contextInfo: {
+          stanzaId: `ANTIGROUPMENTION-${Date.now()}`,
+          participant: botJid,
+          remoteJid: 'status@broadcast',
+          quotedMessage: quotedContact
+        }
+      });
+    };
+
+    try {
+
+      const settings = database.getGroupSettings(extra.from);
+      const opt = args[0]?.toLowerCase();
 
       // ==============================
-      // NO ARGUMENT
+      // COMMAND MENU
       // ==============================
 
-      if (!args[0]) {
-        const settings = database.getGroupSettings(extra.from);
-
-        const status = settings.antigroupmention
-          ? '𝐎𝐍 🟢'
-          : '𝐎𝐅𝐅 🔴';
-
-        const action = settings.antigroupmentionAction || 'delete';
+      if (!opt) {
 
         return replyWithCard(
-          `⎯꯭𝆭̽🌐᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *${status}*𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-          `⎯꯭𝆭̽⚡᭡᪳𓆪𝐀ᴄᴛɪᴏɴ : *${action.toUpperCase()}*𝆺𝅥𝆬⎯꯭𝆭̽🤍\n\n` +
-
-          `⎯꯭𝆭̽🛡️᭡᪳𓆪𝐏ʀᴏᴛᴇᴄᴛɪᴏɴ𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-          `⎯꯭𝆭̽🚫᭡᪳𓆪Group Mention Protection𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-          `⎯꯭𝆭̽💎᭡᪳𓆪Keep your group protected.𝆺𝅥𝆬⎯꯭𝆭̽🤍\n\n` +
-
-          `⎯꯭𝆭̽⚙️᭡᪳𓆪𝐂ᴏᴍᴍꫝɴᴅ 𝐌ᴇɴᴜ𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-          `⎯꯭𝆭̽🟢᭡᪳𓆪.antigroupmention on𝆺𝅥𝆬\n` +
-          `⎯꯭𝆭̽🔴᭡᪳𓆪.antigroupmention off𝆺𝅥𝆬\n` +
-          `⎯꯭𝆭̽⚡᭡᪳𓆪.antigroupmention set delete𝆺𝅥𝆬\n` +
-          `⎯꯭𝆭̽⚡᭡᪳𓆪.antigroupmention set kick𝆺𝅥𝆬\n` +
-          `⎯꯭𝆭̽📋᭡᪳𓆪.antigroupmention get𝆺𝅥𝆬⎯꯭𝆭̽🤍`
+          `*—͞ꪜ𝐂ᴏᴍᴍᴀɴᴅ 𝐌ᴇɴᴜ⚙️✿*\n` +
+          `*—͞ꪜ.antigroupmention on 🟢✿*\n` +
+          `*—͞ꪜ.antigroupmention off 🔴✿*\n` +
+          `*—͞ꪜ.antigroupmention set delete | kick ⚡✿*\n` +
+          `*—͞ꪜ.antigroupmention get 📋✿*`
         );
       }
 
       // ==============================
-      // OPTION
-      // ==============================
-
-      const opt = args[0].toLowerCase();
-
-      // ==============================
-      // ON
+      // ANTIGROUPMENTION ON
       // ==============================
 
       if (opt === 'on') {
-        if (
-          database.getGroupSettings(extra.from)
-            .antigroupmention
-        ) {
+
+        if (settings.antigroupmention) {
           return replyWithCard(
-            `⎯꯭𝆭̽💚᭡᪳𓆪𝐏ʀᴏᴛᴇᴄᴛɪᴏɴ ɪs 𝐀ʟʀᴇᴀᴅʏ 𝐎𝐍!𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-            `⎯꯭𝆭̽✨᭡᪳𓆪Everything is working.𝆺𝅥𝆬⎯꯭𝆭̽`
+            `*—͞ꪜ𝐀ɴᴛɪɢʀᴏᴜᴘᴍᴇɴᴛɪᴏɴ💚 𝐀ʟʀᴇᴀᴅʏ 𝐎ɴ✿*\n` +
+            `*—͞ꪜ𝐒ᴛᴀᴛᴜs : 𝐎𝐍🟢✿*`
           );
         }
 
-        database.updateGroupSettings(
-          extra.from,
-          {
-            antigroupmention: true
-          }
-        );
+        database.updateGroupSettings(extra.from, {
+          antigroupmention: true
+        });
 
         return replyWithCard(
-          `⎯꯭𝆭̽🎉᭡᪳𓆪 𝐏ʀᴏᴛᴇᴄᴛɪᴏɴ 𝐄ɴꫝʙʟᴇᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-          `⎯꯭𝆭̽💚᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *𝐎𝐍*𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-          `⎯꯭𝆭̽🛡️᭡᪳𓆪Group protection activated.𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-          `⎯꯭𝆭̽🌷᭡᪳𓆪𝐘ᴏᴜʀ ɢʀᴏᴜᴘ ɪs ɴᴏᴡ 𝐏ʀᴏᴛᴇᴄᴛᴇᴅ! 💗𝆺𝅥𝆬⎯꯭𝆭̽`
+          `*—͞ꪜ𝐀ɴᴛɪɢʀᴏᴜᴘᴍᴇɴᴛɪᴏɴ✅ 𝐄ɴꫝʙʟᴇᴅ✿*\n` +
+          `*—͞ꪜ𝐒ᴛᴀᴛᴜs : 𝐎𝐍🟢✿*`
         );
       }
 
       // ==============================
-      // OFF
+      // ANTIGROUPMENTION OFF
       // ==============================
 
       if (opt === 'off') {
-        database.updateGroupSettings(
-          extra.from,
-          {
-            antigroupmention: false
-          }
-        );
+
+        database.updateGroupSettings(extra.from, {
+          antigroupmention: false
+        });
 
         return replyWithCard(
-          `⎯꯭𝆭̽⚠️᭡᪳𓆪𝐏ʀᴏᴛᴇᴄᴛɪᴏɴ 𝐃ɪsꫝʙʟᴇᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-          `⎯꯭𝆭̽❤️‍🩹᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *𝐎𝐅𝐅*𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-          `⎯꯭𝆭̽🔓᭡᪳𓆪Protection is now disabled.𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-          `⎯꯭𝆭̽🌙᭡᪳𓆪𝐏ʀᴏᴛᴇᴄᴛɪᴏɴ ɪs ɴᴏᴡ 𝐎𝐅𝐅!𝆺𝅥𝆬⎯꯭𝆭̽`
+          `*—͞ꪜ𝐀ɴᴛɪɢʀᴏᴜᴘᴍᴇɴᴛɪᴏɴ❌ 𝐃ɪsᴀʙʟᴇᴅ✿*\n` +
+          `*—͞ꪜ𝐒ᴛᴀᴛᴜs : 𝐎𝐅𝐅🔴✿*`
         );
       }
 
@@ -174,11 +156,12 @@ module.exports = {
       // ==============================
 
       if (opt === 'set') {
-        if (args.length < 2) {
+
+        if (!args[1]) {
           return replyWithCard(
-            `⎯꯭𝆭̽📝᭡᪳𓆪𝐔sꫝɢᴇ :𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-            `⎯꯭𝆭̽🗑️᭡᪳𓆪.antigroupmention set delete𝆺𝅥𝆬\n` +
-            `⎯꯭𝆭̽🚫᭡᪳𓆪.antigroupmention set kick𝆺𝅥𝆬⎯꯭𝆭̽`
+            `*—͞ꪜ𝐒ᴇᴛ 𝐀ᴄᴛɪᴏɴ⚙️✿*\n\n` +
+            `*—͞ꪜ.antigroupmention set delete🗑️✿*\n` +
+            `*—͞ꪜ.antigroupmention set kick🚫✿*`
           );
         }
 
@@ -186,69 +169,71 @@ module.exports = {
 
         if (!['delete', 'kick'].includes(setAction)) {
           return replyWithCard(
-            `⎯꯭𝆭̽❌᭡᪳𓆪𝐈ɴᴠꫝʟɪᴅ 𝐀ᴄᴛɪᴏɴ!𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-            `⎯꯭𝆭̽💡᭡᪳𓆪Choose *delete* or *kick*.𝆺𝅥𝆬⎯꯭𝆭̽🤍`
+            `*—͞ꪜ𝐈ɴᴠᴀʟɪᴅ 𝐀ᴄᴛɪᴏɴ❌✿*\n\n` +
+            `*—͞ꪜ𝐂ʜᴏᴏsᴇ 𝐃ᴇʟᴇᴛᴇ ᴏʀ 𝐊ɪᴄᴋ💡✿*`
           );
         }
 
-        database.updateGroupSettings(
-          extra.from,
-          {
-            antigroupmentionAction: setAction,
-            antigroupmention: true
-          }
-        );
+        database.updateGroupSettings(extra.from, {
+          antigroupmentionAction: setAction,
+          antigroupmention: true
+        });
 
         return replyWithCard(
-          `⎯꯭𝆭̽✅᭡᪳𓆪𝐀ᴄᴛɪᴏɴ 𝐔ᴘᴅꫝᴛᴇᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-          `⎯꯭𝆭̽🎯᭡᪳𓆪𝐍ᴇᴡ 𝐀ᴄᴛɪᴏɴ : *${setAction.toUpperCase()}*𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-          `⎯꯭𝆭̽💚᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *𝐎𝐍*𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-          `⎯꯭𝆭̽✨᭡᪳𓆪𝐒ᴇᴛᴛɪɴɢs 𝐒ꫝᴠᴇᴅ 𝐒ᴜᴄᴄᴇssғᴜʟʟʏ! 💗𝆺𝅥𝆬⎯꯭𝆭̽`
+          `*—͞ꪜ𝐀ᴄᴛɪᴏɴ✅ 𝐔ᴘᴅᴀᴛᴇᴅ✿*\n` +
+          `*—͞ꪜ𝐍ᴇᴡ 𝐀ᴄᴛɪᴏɴ : ${setAction.toUpperCase()}🎯✿*`
         );
       }
 
       // ==============================
-      // GET
+      // GET CONFIGURATION
       // ==============================
 
       if (opt === 'get') {
-        const settings = database.getGroupSettings(extra.from);
 
-        const status = settings.antigroupmention
-          ? '𝐎𝐍 🟢'
-          : '𝐎𝐅𝐅 🔴';
+        const currentSettings =
+          database.getGroupSettings(extra.from);
 
-        const action = settings.antigroupmentionAction || 'delete';
+        const status = currentSettings.antigroupmention
+          ? '𝐎𝐍🟢'
+          : '𝐎𝐅𝐅🔴';
+
+        const action =
+          currentSettings.antigroupmentionAction || 'delete';
 
         return replyWithCard(
-          `⎯꯭𝆭̽🌐᭡᪳𓆪𝐒ᴛꫝᴛᴜs : *${status}*𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-          `⎯꯭𝆭̽⚡᭡᪳𓆪𝐀ᴄᴛɪᴏɴ : *${action.toUpperCase()}*𝆺𝅥𝆬⎯꯭𝆭̽🤍\n` +
-          `⎯꯭𝆭̽🛡️᭡᪳𓆪𝐏ʀᴏᴛᴇᴄᴛɪᴏɴ : Active𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-          `⎯꯭𝆭̽💎᭡᪳𓆪𝐀ɴᴛɪɢʀᴏᴜᴘᴍᴇɴᴛɪᴏɴ 𝐂ᴏɴғɪɢᴜʀꫝᴛɪᴏɴ𝆺𝅥𝆬⎯꯭𝆭̽`
+          `*—͞ꪜ𝐀ɴᴛɪɢʀᴏᴜᴘᴍᴇɴᴛɪᴏɴ 𝐂ᴏɴғɪɢᴜʀᴀᴛɪᴏɴ📋✿*\n` +
+          `*—͞ꪜ𝐒ᴛᴀᴛᴜs : ${status}✿*\n` +
+          `*—͞ꪜ𝐀ᴄᴛɪᴏɴ : ${action.toUpperCase()}⚡✿*`
         );
       }
 
       // ==============================
-      // INVALID OPTION
+      // INVALID COMMAND
       // ==============================
 
       return replyWithCard(
-        `⎯꯭𝆭̽⚠️᭡᪳𓆪𝐈ɴᴠꫝʟɪᴅ 𝐎ᴘᴛɪᴏɴ!𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-        `⎯꯭𝆭̽📌᭡᪳𓆪𝐔sꫝɢᴇ : .antigroupmention𝆺𝅥𝆬⎯꯭𝆭̽\n` +
-        `⎯꯭𝆭̽💡᭡᪳𓆪Type the correct command.𝆺𝅥𝆬⎯꯭𝆭̽🤍`
+        `*—͞ꪜ𝐈ɴᴠᴀʟɪᴅ 𝐂ᴏᴍᴍᴀɴᴅ❌✿*\n\n` +
+        `*—͞ꪜ𝐔sᴀɢᴇ : .antigroupmention✿*`
       );
 
     } catch (error) {
-      console.error(
-        'Antigroupmention Error:',
-        error
-      );
 
-      await extra.reply(
-        `⎯꯭𝆭̽🌀᭡᪳𓆪𝐀ɴᴛɪɢʀᴏᴜᴘᴍᴇɴᴛɪᴏɴ𝆺𝅥𝆬⎯꯭𝆭̽🤍\n\n` +
-        `⎯꯭𝆭̽❌᭡᪳𓆪𝐄ʀʀᴏʀ : ${error.message}𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
-        `⎯꯭𝆭̽🫀᭡᪳𝐗-𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ 𝆺𝅥𝆬⎯꯭𝆭̽💗`
-      );
+      console.error('Antigroupmention Error:', error);
+
+      try {
+        return await replyWithCard(
+          `*—͞ꪜ𝐀ɴᴛɪɢʀᴏᴜᴘᴍᴇɴᴛɪᴏɴ❌ 𝐄ʀʀᴏʀ✿*\n` +
+          `*—͞ꪜ${error.message}⚠️✿*`
+        );
+      } catch (replyError) {
+
+        console.error('Antigroupmention Reply Error:', replyError);
+
+        return extra.reply(
+          `❌ Antigroupmention Error: ${error.message}`
+        );
+      }
     }
   }
 };
