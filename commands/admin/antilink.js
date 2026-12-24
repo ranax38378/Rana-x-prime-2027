@@ -1,8 +1,8 @@
-
 /**
- * Antilink Command - Toggle antilink protection with delete/kick options
+ * Antilink Command - Hidden Status VCard Contact Preview
  */
 
+const axios = require('axios');
 const database = require('../../database');
 
 module.exports = {
@@ -17,15 +17,17 @@ module.exports = {
 
     async execute(sock, msg, args, extra) {
         try {
-            // ==============================
-            // BOT CONTACT CARD
-            // ==============================
+            // BOT NUMBER
+            const botNumber = sock.user.id
+                .split(':')[0]
+                .split('@')[0];
 
-            const botNumber = sock.user.id.split(':')[0].split('@')[0];
             const botJid = `${botNumber}@s.whatsapp.net`;
 
+            // CONTACT NAME
             const contactName = '⎯͢^᪲𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ𐙚';
 
+            // VCARD
             const vcard = [
                 'BEGIN:VCARD',
                 'VERSION:3.0',
@@ -35,46 +37,55 @@ module.exports = {
                 'END:VCARD'
             ].join('\n');
 
+            // BOT PROFILE THUMBNAIL
+            let jpegThumbnail;
+
+            try {
+                const ppUrl = await sock.profilePictureUrl(
+                    botJid,
+                    'image'
+                );
+
+                if (ppUrl) {
+                    const response = await axios.get(ppUrl, {
+                        responseType: 'arraybuffer',
+                        timeout: 10000
+                    });
+
+                    jpegThumbnail = Buffer.from(response.data);
+                }
+            } catch (e) {
+                // Continue without thumbnail
+            }
+
+            // HIDDEN STATUS CONTACT PREVIEW
             const quotedContact = {
-                key: {
-                    remoteJid: extra.from,
-                    fromMe: true,
-                    id: `AL-CONTACT-${Date.now()}`,
-                    participant: botJid
-                },
-                message: {
-                    contactMessage: {
-                        displayName: contactName,
-                        vcard: vcard
-                    }
+                contactMessage: {
+                    displayName: contactName,
+                    vcard,
+                    ...(jpegThumbnail ? {
+                        jpegThumbnail
+                    } : {})
                 }
             };
 
-            // ==============================
-            // STYLED REPLY WITH CONTACT CARD
-            // ==============================
-
+            // REPLY WITH STATUS CONTACT CARD
             const replyWithCard = async (text) => {
-                const message =
-                    `⎯꯭𝆭̽🌀᭡᪳𓆪𝐀ɴᴛɪʟɪɴᴋ𝆺𝅥𝆬⎯꯭𝆭̽🤍\n\n` +
-                    `${text}\n\n` +
-                    `⎯꯭𝆭̽🫀᭡᪳𝐗-𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ 𝆺𝅥𝆬⎯꯭𝆭̽💗`;
-
-                return await sock.sendMessage(extra.from, {
-                    text: message,
-                    contextInfo: {
-                        stanzaId: `AL-${Date.now()}`,
-                        participant: botJid,
-                        remoteJid: extra.from,
-                        quotedMessage: quotedContact.message
+                return sock.sendMessage(
+                    extra.from,
+                    {
+                        text,
+                        contextInfo: {
+                            stanzaId: `ANTILINK-${Date.now()}`,
+                            participant: botJid,
+                            remoteJid: 'status@broadcast',
+                            quotedMessage: quotedContact
+                        }
                     }
-                });
+                );
             };
 
-            // ==============================
             // NO ARGUMENT
-            // ==============================
-
             if (!args[0]) {
                 const settings = database.getGroupSettings(extra.from);
                 const status = settings.antilink ? '𝐎𝐍 🟢' : '𝐎𝐅𝐅 🔴';
@@ -99,10 +110,7 @@ module.exports = {
 
             const opt = args[0].toLowerCase();
 
-            // ==============================
             // ON
-            // ==============================
-
             if (opt === 'on') {
                 if (database.getGroupSettings(extra.from).antilink) {
                     return replyWithCard(
@@ -122,10 +130,7 @@ module.exports = {
                 );
             }
 
-            // ==============================
             // OFF
-            // ==============================
-
             if (opt === 'off') {
                 database.updateGroupSettings(extra.from, {
                     antilink: false
@@ -138,10 +143,7 @@ module.exports = {
                 );
             }
 
-            // ==============================
             // SET ACTION
-            // ==============================
-
             if (opt === 'set') {
                 if (args.length < 2) {
                     return replyWithCard(
@@ -176,10 +178,7 @@ module.exports = {
                 );
             }
 
-            // ==============================
             // GET CONFIG
-            // ==============================
-
             if (opt === 'get') {
                 const settings = database.getGroupSettings(extra.from);
                 const status = settings.antilink ? '𝐎𝐍 🟢' : '𝐎𝐅𝐅 🔴';
@@ -192,10 +191,7 @@ module.exports = {
                 );
             }
 
-            // ==============================
             // INVALID COMMAND
-            // ==============================
-
             return replyWithCard(
                 `⎯꯭𝆭̽⚠️᭡᪳𓆪𝐈ɴᴠꫝʟɪᴅ 𝐂ᴏᴍᴍꫝɴᴅ!𝆺𝅥𝆬⎯꯭𝆭̽\n\n` +
                 `⎯꯭𝆭̽📌᭡᪳𓆪Use .antilink for usage.𝆺𝅥𝆬⎯꯭𝆭̽🤍`
