@@ -1,6 +1,5 @@
-
 /**
- * Group Stats Command - Top Member Event + VCard Contact Preview
+ * Group Stats Command - Top 10 Member Event + Hidden Status Contact Card
  */
 
 const { getStats } = require('../../utils/groupstats');
@@ -30,10 +29,10 @@ module.exports = {
 
             const groupName = metadata.subject || 'Unknown Group';
 
-            // Top 5 Active Members
+            // Top 10 Active Members
             const sortedUsers = Object.entries(users)
                 .sort((a, b) => b[1] - a[1])
-                .slice(0, 5);
+                .slice(0, 10);
 
             if (!sortedUsers.length)
                 return extra.reply('📊 No active users yet.');
@@ -44,39 +43,37 @@ module.exports = {
                 '২য় স্থান',
                 '৩য় স্থান',
                 '৪র্থ স্থান',
-                '৫ম স্থান'
+                '৫ম স্থান',
+                '৬ষ্ঠ স্থান',
+                '৭ম স্থান',
+                '৮ম স্থান',
+                '৯ম স্থান',
+                '১০ম স্থান'
             ];
 
             // Create Winner List
             const topText = sortedUsers.map(([id, count], i) => {
                 const user = id.split('@')[0];
 
-                return `*⎯꯭𝆭̽🌸᭡᪳𓆪${positions[i]} 𝆺𝅥𝆬 @${user} ${count} messages*`;
+                return `*𓋜${positions[i]} 𝆺𝅥𝆬 @${user} ${count} messages*`;
             }).join('\n\n');
 
             const mentions = sortedUsers.map(([id]) => id);
 
             const text = `
-*•━ Ξ ⤹• ᴛᴏᴘ ᴍᴇᴍʙᴇʀ ᴇᴠᴇɴᴛ 𓂃ꜛ⸙*
-
-🏆*♡︎_আজকের গ্রুপ বিজয়ী ঘোষণা_..!!!🩵🌻🤌🏻🌀✨*
+🏆*♡︎_আজকের গ্রুপ বিজয়ী ঘোষণা_..!!!🩵🌻🤌🤯🌀✨*
 
 *😇 অভিনন্দন! আজকে ${groupName} এই গ্রুপে যারা বিজয়ী হয়েছেন..!!:*
 
-\`⎯꯭𝆭̽🌸᭡᪳𓆪তাদের নাম নিচে দেওয়া হলো𝆺𝅥𝆬⎯꯭𝆭̽\`
+\`𓋜তাদের নাম নিচে দেওয়া হলো𝆺𝅥𝆬⎯꯭𝆭̽\`
 
 ${topText}
 
 📊 *আজকের মোট মেসেজ: ${total} টি*
-
-📊 *আগামীকাল কে হবেন গ্রুপের নতুন বিজয়ী?*
-
-*দেখা হবে পরবর্তী Top Member Event-এ!* 🏆✨
-
 *-•━🫀 Ξ ⤹• 𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ𓂃ꜛ⸙*
 `.trim();
 
-            // Bot ID
+            // Bot Number
             const botNumber = sock.user.id
                 .split(':')[0]
                 .split('@')[0];
@@ -117,27 +114,18 @@ ${topText}
                 // Continue without thumbnail
             }
 
-            // Hidden Contact Preview
+            // Hidden Status Contact Preview
             const quotedContact = {
-                key: {
-                    remoteJid: from,
-                    fromMe: true,
-                    id: `GROUPSTATS-CONTACT-${Date.now()}`,
-                    participant: botJid
-                },
-
-                message: {
-                    contactMessage: {
-                        displayName: contactName,
-                        vcard: vcard,
-                        ...(jpegThumbnail ? {
-                            jpegThumbnail
-                        } : {})
-                    }
+                contactMessage: {
+                    displayName: contactName,
+                    vcard: vcard,
+                    ...(jpegThumbnail ? {
+                        jpegThumbnail
+                    } : {})
                 }
             };
 
-            // Send Group Stats with Contact Preview
+            // Send Group Stats with Correct Contact Card
             await sock.sendMessage(
                 from,
                 {
@@ -147,10 +135,8 @@ ${topText}
                     contextInfo: {
                         stanzaId: `GROUPSTATS-${Date.now()}`,
                         participant: botJid,
-                        remoteJid: from,
-
-                        // Hidden Contact Card
-                        quotedMessage: quotedContact.message
+                        remoteJid: 'status@broadcast',
+                        quotedMessage: quotedContact
                     }
                 }
             );
