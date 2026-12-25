@@ -1,6 +1,9 @@
 /**
- * Ping Command - Contact Preview + Profile Picture + Random Status
+ * Ping Command - Hidden Status Contact Preview
+ * Bot Profile Picture + Random Bold Status
  */
+
+const axios = require('axios');
 
 module.exports = {
     name: 'ping',
@@ -13,7 +16,7 @@ module.exports = {
         try {
             const start = Date.now();
 
-            // Random emojis
+            // Random Emojis
             const emojis = [
                 '🐚', '🏓', '⚡', '🔥', '💥', '🌸', '🌷', '🌹',
                 '🦋', '💗', '💖', '💘', '❤️', '🩵', '💙', '💜',
@@ -55,7 +58,7 @@ module.exports = {
             const status =
                 statuses[Math.floor(Math.random() * statuses.length)];
 
-            // React to ping
+            // React to Ping
             await sock.sendMessage(extra.from, {
                 react: {
                     text: '⚡',
@@ -63,21 +66,21 @@ module.exports = {
                 }
             });
 
-            // Calculate ping
+            // Calculate Ping
             const responseTime = Date.now() - start;
 
-            // Bot ID
+            // Bot Number
             const botNumber = sock.user.id
                 .split(':')[0]
                 .split('@')[0];
 
             const botJid = `${botNumber}@s.whatsapp.net`;
 
-            // Contact name
+            // Contact Name
             const contactName =
                 '⎯͢^᪲𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ𐙚';
 
-            // vCard
+            // VCard
             const vcard = [
                 'BEGIN:VCARD',
                 'VERSION:3.0',
@@ -87,42 +90,55 @@ module.exports = {
                 'END:VCARD'
             ].join('\n');
 
-            /*
-             * Hidden quoted contact
-             */
-            const quotedContact = {
-                key: {
-                    remoteJid: extra.from,
-                    fromMe: true,
-                    id: `PING-CONTACT-${Date.now()}`,
-                    participant: botJid
-                },
+            // Bot Profile Thumbnail
+            let jpegThumbnail;
 
-                message: {
-                    contactMessage: {
-                        displayName: contactName,
-                        vcard: vcard
-                    }
+            try {
+                const ppUrl = await sock.profilePictureUrl(
+                    botJid,
+                    'image'
+                );
+
+                if (ppUrl) {
+                    const response = await axios.get(ppUrl, {
+                        responseType: 'arraybuffer',
+                        timeout: 10000
+                    });
+
+                    jpegThumbnail = Buffer.from(response.data);
+                }
+            } catch (e) {
+                // Continue without thumbnail
+            }
+
+            // Hidden Status Contact Preview
+            const quotedContact = {
+                contactMessage: {
+                    displayName: contactName,
+                    vcard: vcard,
+                    ...(jpegThumbnail ? {
+                        jpegThumbnail
+                    } : {})
                 }
             };
 
-            // ONE visible message only
+            // Send Ping Message With Contact Card
             await sock.sendMessage(
                 extra.from,
                 {
                     text:
                         `*${emoji} ᎮoŇᎶ: ${responseTime} ๓Ş*\n\n` +
-                        `${status}\n\n` +
-                        `-•━ Ξ ⤹•𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ 𓂃ꜛ⸙`,
+                        `*${status}*\n\n` +
+                        `*-•━ Ξ ⤹•𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ 𓂃ꜛ⸙*`,
 
                     contextInfo: {
                         stanzaId: `XRANA-${Date.now()}`,
                         participant: botJid,
-                        remoteJid: extra.from,
 
-                        // Hidden contact preview
-                        quotedMessage:
-                            quotedContact.message
+                        // Status Contact Preview
+                        remoteJid: 'status@broadcast',
+
+                        quotedMessage: quotedContact
                     }
                 }
             );
@@ -131,10 +147,8 @@ module.exports = {
             console.error('Ping Error:', error);
 
             await extra.reply(
-                `❌ Error: ${error.message}`
+                `❌ *Error: ${error.message}*`
             );
         }
     }
 };
-
- 
