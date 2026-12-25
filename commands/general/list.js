@@ -1,13 +1,27 @@
 /**
  * List Command
- * Show all commands with descriptions
+ * Stylish Commands List
+ * Shahin Rana Branding
+ * Join Channel Button Only
  */
 
-const fs = require('fs');
-const path = require('path');
 const config = require('../../config');
 const { loadCommands } = require('../../utils/commandLoader');
 const { sendButtons } = require('gifted-btns');
+
+// Stylish font converter
+function stylishText(text) {
+  const normal = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+  const stylish = [
+    ...'𝐀𝐁𝐂𝐃𝐄𝐅𝐆𝐇𝐈𝐉𝐊𝐋𝐌𝐍𝐎𝐏𝐐𝐑𝐒𝐓𝐔𝐕𝐖𝐗𝐘𝐙',
+    ...'𝐚𝐛𝐜𝐝𝐞𝐟𝐠𝐡𝐢𝐣𝐤𝐥𝐦𝐧𝐨𝐩𝐪𝐫𝐬𝐭𝐮𝐯𝐰𝐱𝐲𝐳'
+  ];
+
+  return text.split('').map(char => {
+    const index = normal.indexOf(char);
+    return index !== -1 ? stylish[index] : char;
+  }).join('');
+}
 
 module.exports = {
   name: 'list',
@@ -15,79 +29,80 @@ module.exports = {
   description: 'List all commands with descriptions',
   usage: '.list',
   category: 'general',
-  
+
   async execute(sock, msg, args, extra) {
     try {
       const prefix = config.prefix;
       const commands = loadCommands();
       const categories = {};
-      
+
       // Group commands by category
       commands.forEach((cmd, name) => {
-        if (cmd.name === name) { // Only count main command names, not aliases
+        if (cmd.name === name) {
           const category = (cmd.category || 'other').toLowerCase();
+
           if (!categories[category]) {
             categories[category] = [];
           }
+
           categories[category].push({
-            label: cmd.description || '',
-            names: [cmd.name].concat(cmd.aliases || []),
+            name: cmd.name,
+            aliases: cmd.aliases || [],
+            description: cmd.description || ''
           });
         }
       });
-      
-      let menu = `*${config.botName} - Commands List*\n`;
-      menu += `Prefix: *${prefix}*\n\n`;
-      
+
+      // Menu Header
+      let menu = `*𓂃𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ𐙚*\n`;
+      menu += `*╭━━━━━━━━━━━━━━━━━━╮*\n`;
+      menu += `*┃* ⚡ ${stylishText('Commands List')}\n`;
+      menu += `*┃* 🔰 ${stylishText('Prefix')}: ${prefix}\n`;
+      menu += `*╰━━━━━━━━━━━━━━━━━━╯*\n\n`;
+
+      // Category Sorting
       const orderedCats = Object.keys(categories).sort();
-      
+
       for (const cat of orderedCats) {
-        menu += `*📂 ${cat.toUpperCase()}*\n`;
+        menu += `*╭━━━『 📂 ${stylishText(cat.toUpperCase())} 』━━━*\n`;
+
         for (const entry of categories[cat]) {
-          const cmdList = entry.names.map((n) => `${prefix}${n}`).join(', ');
-          const label = entry.label || '';
-          menu += label ? `• \`${cmdList}\` - ${label}\n` : `• ${cmdList}\n`;
+          const commandName = stylishText(entry.name);
+          const cmdList = [commandName, ...entry.aliases.map(stylishText)]
+            .map(name => `${prefix}${name}`)
+            .join(' | ');
+
+          menu += `*┃* 𓆩 ${cmdList} 𓆪\n`;
+
+          if (entry.description) {
+            menu += `*┃*   ✧ ${entry.description}\n`;
+          }
         }
-        menu += '\n';
+
+        menu += `*╰━━━━━━━━━━━━━━━━━━╯*\n\n`;
       }
-      
+
       menu = menu.trimEnd();
-      
-      
-      // Send message with buttons using gifted-btns
+
+      // Send Menu
       await sendButtons(sock, extra.from, {
         title: '',
         text: menu,
-        footer: `> *Powered by ${config.botName}*`,
+        footer: `> *𓂃𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ𐙚*`,
         buttons: [
           {
             name: 'cta_url',
             buttonParamsJson: JSON.stringify({
-              display_text: 'Youtube',
-              url: config.social?.youtube || 'http://youtube.com/@mr_unique_hacker'
-            })
-          },
-          {
-            name: 'cta_url',
-            buttonParamsJson: JSON.stringify({
-              display_text: 'Visit Bot Repo',
-              url: config.social?.github || 'https://github.com/mruniquehacker'
-            })
-          },
-          {
-            name: 'cta_url',
-            buttonParamsJson: JSON.stringify({
               display_text: 'Join Channel',
-              url: 'https://whatsapp.com/channel/0029Va90zAnIHphOuO8Msp3A'
+              url: 'https://whatsapp.com/channel/0029VbDb99r545uzXRmauV09'
             })
           }
         ]
       }, { quoted: msg });
-      
+
     } catch (err) {
       console.error('list.js error:', err);
       await extra.reply('❌ Failed to load commands list.');
     }
   }
 };
-
