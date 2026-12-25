@@ -1,6 +1,5 @@
-
 /**
- * GetPP Command - Profile Picture + Contact Preview
+ * GetPP Command - Profile Picture + Hidden Status Contact Card
  */
 
 const axios = require('axios');
@@ -16,7 +15,7 @@ module.exports = {
     try {
       let targetUser = null;
 
-      // Reply check
+      // Reply Check
       const quotedMessage =
         msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
 
@@ -24,7 +23,7 @@ module.exports = {
         targetUser =
           msg.message.extendedTextMessage.contextInfo.participant;
       } else {
-        // Mention check
+        // Mention Check
         const mentionedJid =
           msg.message?.extendedTextMessage?.contextInfo?.mentionedJid;
 
@@ -40,7 +39,7 @@ module.exports = {
       }
 
       try {
-        // Get target profile picture
+        // Get Target Profile Picture
         const ppUrl = await sock.profilePictureUrl(
           targetUser,
           'image'
@@ -56,14 +55,14 @@ module.exports = {
 
         const buffer = Buffer.from(response.data);
 
-        // Bot ID
+        // Bot Number
         const botNumber = sock.user.id
           .split(':')[0]
           .split('@')[0];
 
         const botJid = `${botNumber}@s.whatsapp.net`;
 
-        // Contact name
+        // Contact Name
         const contactName =
           '⎯͢^᪲𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ𐙚';
 
@@ -77,7 +76,7 @@ module.exports = {
           'END:VCARD'
         ].join('\n');
 
-        // Get bot profile thumbnail
+        // Bot Profile Thumbnail
         let jpegThumbnail;
 
         try {
@@ -97,25 +96,16 @@ module.exports = {
           // Continue without thumbnail
         }
 
-        // Hidden Contact Preview
+        // Hidden Status Contact Preview
         const quotedContact = {
-          key: {
-            remoteJid: extra.from,
-            fromMe: true,
-            id: `GETPP-CONTACT-${Date.now()}`,
-            participant: botJid
-          },
-
-          message: {
-            contactMessage: {
-              displayName: contactName,
-              vcard: vcard,
-              ...(jpegThumbnail ? { jpegThumbnail } : {})
-            }
+          contactMessage: {
+            displayName: contactName,
+            vcard: vcard,
+            ...(jpegThumbnail ? { jpegThumbnail } : {})
           }
         };
 
-        // Send image with Contact Preview
+        // Send Image with Correct Status Card
         await sock.sendMessage(
           extra.from,
           {
@@ -123,18 +113,16 @@ module.exports = {
 
             caption:
               `👤 *PROFILE PICTURE*\n\n` +
-              `🦋 User: @${targetUser.split('@')[0]}\n\n` +
-              `-•━ Ξ ⤹•𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ 𓂃ꜛ⸙`,
+              `🦋 *User:* @${targetUser.split('@')[0]}\n\n` +
+              `*-•━ Ξ ⤹•𝐒ʜꫝʜɪɴ 𝐑ꫝɴꫝ 𓂃ꜛ⸙*`,
 
             mentions: [targetUser],
 
             contextInfo: {
               stanzaId: `GETPP-${Date.now()}`,
               participant: botJid,
-              remoteJid: extra.from,
-
-              // Contact Card Preview
-              quotedMessage: quotedContact.message
+              remoteJid: 'status@broadcast',
+              quotedMessage: quotedContact
             }
           }
         );
